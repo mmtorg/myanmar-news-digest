@@ -191,7 +191,8 @@ def main(argv=None) -> int:
 
     # 他メディア
     all_rows.extend(collect_bbc_all_for_date(today_mmt))
-    all_rows.extend(collect_khitthit_all_for_date(today_mmt, max_pages=5))
+    # 収集対象外: Khit Thit Media
+    # all_rows.extend(collect_khitthit_all_for_date(today_mmt, max_pages=5))
     # DVB（フィルタなし、1〜15ページ対応）
     all_rows.extend(collect_dvb_all_for_date(today_mmt))
     all_rows.extend(collect_mizzima_all_for_date(today_mmt, max_pages=3))
@@ -199,10 +200,9 @@ def main(argv=None) -> int:
     all_rows.extend(collect_myanmar_now_mm_all_for_date(today_mmt, max_pages=3))
     # GNLM — 今日分（フィルタなし）
     all_rows.extend(collect_gnlm_all_for_date(today_mmt, max_pages=3))
-    # Popular Myanmar — 今日分（フィルタなし）
-    all_rows.extend(collect_popular_all_for_date(today_mmt))
-    # Frontier Myanmar
-    all_rows.extend(collect_frontier_all_for_date(today_mmt))
+    # 収集対象外: Popular Myanmar / Frontier Myanmar
+    # all_rows.extend(collect_popular_all_for_date(today_mmt))
+    # all_rows.extend(collect_frontier_all_for_date(today_mmt))
     # JETRO
     all_rows.extend(collect_jetro_biznews_mm_all_for_date(today_mmt, max_pages=1))
 
