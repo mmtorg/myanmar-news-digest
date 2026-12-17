@@ -5925,9 +5925,9 @@ def main(argv=None):
             print(f"[irrawaddy] fail: {e}")
             irw = []
         all_rows.extend(irw)
-        # BBC / Khit Thit / DVB / Mizzima
+        # BBC / DVB / Mizzima（Khit Thit Media は収集対象外）
         all_rows.extend(collect_bbc_all_for_date(d))
-        all_rows.extend(collect_khitthit_all_for_date(d, max_pages=15))
+        # all_rows.extend(collect_khitthit_all_for_date(d, max_pages=15))
         all_rows.extend(collect_dvb_all_for_date(d))  # DVB 内部を 1〜15 ページ対応済み
         all_rows.extend(collect_mizzima_all_for_date(d, max_pages=15))
         all_rows.extend(collect_jetro_biznews_mm_all_for_date(d, max_pages=1))

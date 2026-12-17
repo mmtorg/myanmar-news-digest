@@ -17,8 +17,9 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 # ===== collect rules (no env var switching) =====
-# Irrawaddy は負荷が重いため、定時収集では 21:30 / 22:30 / 23:20 MMT のみ対象にする。
+# Irrawaddy は負荷が重いため、定時収集では 20:30 / 21:30 / 22:30 / 23:20 MMT のみ対象にする。
 _IRRAWADDY_ALLOWED_CRONS = {
+    "0 14 * * *",   # 20:30 MMT
     "0 15 * * *",   # 21:30 MMT
     "0 16 * * *",   # 22:30 MMT
     "50 16 * * *",  # 23:20 MMT
@@ -1632,7 +1633,8 @@ def _collect_all_for(
     plan: List[tuple] = [
         ("Mizzima (Burmese)", collect_mizzima_all_for_date, {"max_pages": 3}),
         ("BBC Burmese", collect_bbc_all_for_date, {}),
-        ("Khit Thit Media", collect_khitthit_all_for_date, {"max_pages": 5}),
+        # 収集対象外: Khit Thit Media
+        # ("Khit Thit Media", collect_khitthit_all_for_date, {"max_pages": 5}),
         ("DVB", collect_dvb_all_for_date, {}),
         ("Myanmar Now", collect_myanmar_now_mm_all_for_date, {"max_pages": 3}),
     ]
@@ -1644,8 +1646,9 @@ def _collect_all_for(
         logging.info(f"[rules] GNLM disabled (schedule_cron={schedule_cron})")
 
     plan.extend([
-        ("Popular Myanmar", collect_popular_all_for_date, {}),
-        ("Frontier Myanmar", collect_frontier_all_for_date, {}),
+        # 収集対象外: Popular Myanmar / Frontier Myanmar
+        # ("Popular Myanmar", collect_popular_all_for_date, {}),
+        # ("Frontier Myanmar", collect_frontier_all_for_date, {}),
         ("JETRO", collect_jetro_biznews_mm_all_for_date, {}),
         ("News Eleven", collect_news_eleven_all_for_date, {}),
     ])
