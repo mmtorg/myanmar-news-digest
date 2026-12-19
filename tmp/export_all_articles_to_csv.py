@@ -2648,6 +2648,34 @@ def _gnlm_strip_source_suffix(title: str) -> str:
     title = re.sub(r"\s+", " ", title).strip()
     return _GNLM_TITLE_SOURCE_SUFFIX_RE.sub("", title).strip()
 
+
+# 収集対象外とするGNLMカテゴリ（小文字。RSSの<category>表示名 / WordPressのcategory-<slug>で判定）
+GNLM_EXCLUDED_CATEGORIES: set[str] = {"articles"}
+
+
+def _gnlm_category_names_from_article_soup(soup: BeautifulSoup) -> set[str]:
+    """
+    GNLM 記事ページのカテゴリを小文字で返す。
+    - <meta property="article:section" content="Articles">
+    - 本文の <article id="post-xxx" class="... category-articles ..."> （先頭の記事要素のみ。関連記事は見ない）
+    """
+    cats: set[str] = set()
+    for m in soup.select('meta[property="article:section"]'):
+        v = (m.get("content") or "").strip().lower()
+        if v:
+            cats.add(v)
+    main_article = soup.select_one('article[id^="post-"]')
+    if main_article is not None:
+        for cls in main_article.get("class") or []:
+            if cls.startswith("category-"):
+                cats.add(cls[len("category-"):].lower())
+    return cats
+
+
+def _gnlm_is_excluded_category(cats) -> bool:
+    return bool({(c or "").strip().lower() for c in (cats or [])} & GNLM_EXCLUDED_CATEGORIES)
+
+
 def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List[Dict]:
     """
     Global New Light of Myanmar の National / Business / Local News から
@@ -3704,6 +3732,11 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
                     continue
 
                 soup = BeautifulSoup(html, "html.parser")
+                gnlm_cats = _gnlm_category_names_from_article_soup(soup)
+                if _gnlm_is_excluded_category(gnlm_cats):
+                    print(f"[gnlm-bd] skip excluded category={sorted(gnlm_cats)} url={url}")
+                    it["_gnlm_excluded"] = True
+                    continue
                 body = _gnlm_extract_body_from_article_soup(soup)
                 if not body:
                     print(
@@ -3760,6 +3793,11 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
                 "title": (it.findtext("title") or "").strip(),
                 "link":  (it.findtext("link") or "").strip(),
                 "pubDate": (it.findtext("pubDate") or "").strip(),
+                "categories": [
+                    (c.text or "").strip()
+                    for c in it.findall("category")
+                    if (c.text or "").strip()
+                ],
             })
         return items
     
@@ -3878,6 +3916,7 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
     # ==================================================
     collected_urls: set[str] = set()
     fallback_titles: dict[str, str] = {}  # 記事が取れない時のタイトル保険
+    excluded_urls: set[str] = set()  # 除外カテゴリ（Articles 等）と判定済みのURL
 
     # 1) RSS feed 優先
     for feed in GNLM_FEEDS:
@@ -3885,6 +3924,12 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
             link = it.get("link")
             pub = it.get("pubDate")
             if not link or not pub:
+                continue
+            if _gnlm_is_excluded_category(it.get("categories")):
+                if link not in excluded_urls:
+                    print(f"[gnlm] skip excluded category={it.get('categories')} url={link}")
+                excluded_urls.add(link)
+                collected_urls.discard(link)
                 continue
             try:
                 dt = parse_date(pub)
@@ -3953,7 +3998,12 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
                     break
 
                 a = art.select_one("h4.post-title a[href]")
-                if a and a.get("href") and _gnlm_is_valid_article_url(a["href"]):
+                if (
+                    a
+                    and a.get("href")
+                    and _gnlm_is_valid_article_url(a["href"])
+                    and a["href"] not in excluded_urls
+                ):
                     collected_urls.add(a["href"])
 
             if stop_paging:
@@ -3969,7 +4019,13 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
                 dt = parse_date(pub)
             except Exception:
                 dt = None
-            if link and dt and _mmt_date(dt) == target_date_mmt and _gnlm_is_valid_article_url(link):
+            if (
+                link
+                and dt
+                and _mmt_date(dt) == target_date_mmt
+                and _gnlm_is_valid_article_url(link)
+                and link not in excluded_urls
+            ):
                 collected_urls.add(link)
                 if title:
                     fallback_titles[link] = _gnlm_strip_source_suffix(title)
@@ -4004,6 +4060,10 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
                 bd_html, bd_source = _fetch_gnlm_via_brightdata(url, kind="article", allow_browser=True)
                 if bd_html:
                     soup = BeautifulSoup(bd_html, "html.parser")
+                    gnlm_cats = _gnlm_category_names_from_article_soup(soup)
+                    if _gnlm_is_excluded_category(gnlm_cats):
+                        print(f"[gnlm] skip excluded category={sorted(gnlm_cats)} url={url}")
+                        continue
                     art_date = _article_date_from_meta_mmt(soup) or target_date_mmt
                     title = _extract_title(soup)
                     if not title:
@@ -4039,6 +4099,11 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
 
         soup = BeautifulSoup(res.text, "html.parser")
 
+        gnlm_cats = _gnlm_category_names_from_article_soup(soup)
+        if _gnlm_is_excluded_category(gnlm_cats):
+            print(f"[gnlm] skip excluded category={sorted(gnlm_cats)} url={url}")
+            continue
+
         art_date = _article_date_from_meta_mmt(soup) or target_date_mmt
 
         title = _extract_title(soup)
@@ -4070,6 +4135,7 @@ def collect_gnlm_all_for_date(target_date_mmt: date, max_pages: int = 3) -> List
     # ==================================================
     if any(not (x.get("body") or "").strip() for x in out):
         out = _gnlm_fill_empty_bodies_via_brightdata(out)
+        out = [x for x in out if not x.get("_gnlm_excluded")]
 
     # ==================================================
     # GNLM PDF fallback is intentionally disabled.
@@ -5552,6 +5618,30 @@ def collect_jetro_biznews_mm_all_for_date(
     return deduplicate_by_url(results)
 
 # ===== News Eleven =====
+# 収集対象外とするカテゴリ（小文字。記事ページ .news-detail-news-category のリンク先スラッグ/表示名で判定）
+NEWS_ELEVEN_EXCLUDED_CATEGORIES: set[str] = {"world", "sports"}
+
+
+def _extract_news_eleven_categories(soup: BeautifulSoup) -> set[str]:
+    """
+    News Eleven 記事ページのカテゴリを小文字で返す。
+    例: <div class="news-detail-news-category"><a href="https://news-eleven.com/world">World</a></div>
+    """
+    from urllib.parse import urlsplit
+
+    cats: set[str] = set()
+    for a in soup.select(".news-detail-news-category a"):
+        text = (a.get_text(strip=True) or "").strip().lower()
+        if text:
+            cats.add(text)
+        href = (a.get("href") or "").strip()
+        if href:
+            slug = urlsplit(href).path.strip("/").split("/")[-1].lower()
+            if slug:
+                cats.add(slug)
+    return cats
+
+
 def _extract_news_eleven_title(soup: BeautifulSoup) -> str:
     og = soup.find("meta", attrs={"property": "og:title"})
     if og and og.get("content"):
@@ -5745,6 +5835,13 @@ def collect_news_eleven_all_for_date(target_date_mmt: date) -> List[Dict]:
 
             article_date = _extract_news_eleven_date_mmt(article_soup)
             if article_date != target_date_mmt:
+                continue
+
+            excluded = _extract_news_eleven_categories(article_soup) & NEWS_ELEVEN_EXCLUDED_CATEGORIES
+            if excluded:
+                print(
+                    f"[news-eleven] skip excluded category={sorted(excluded)} url={url}"
+                )
                 continue
 
             title = _extract_news_eleven_title(article_soup)
