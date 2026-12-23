@@ -140,7 +140,7 @@ const COMMON_TRANSLATION_RULES = `
 
 【通貨換算ルール】
 ミャンマー通貨「チャット（Kyat、ကျပ်）」が出た場合は日本円に換算して併記する。
-- 換算レート：1チャット = 0.0310円（他レート禁止）
+- 換算レート：1チャット = 0.0290円（他レート禁止）
 - 形式：「◯チャット（約◯円）」。
 - チャット以外（バーツ・米ドル等）には換算しない。
 - 見出しでは換算しない（TITLE_OUTPUT_RULESの見出し専用ルールを優先）。
@@ -4384,9 +4384,9 @@ function estimateTokensFromChars_(nChars) {
 // 通貨換算・金額分解を機械側で固定（円表記の再発防止）
 // ============================================================
 
-// 1チャット=0.0310円。円換算額を上位4桁または整数円に丸める。
+// 1チャット=0.0290円。円換算額を上位4桁または整数円に丸める。
 function kyatToYenInt_(kyatInt) {
-  const scaledYen = Number(kyatInt) * 31;
+  const scaledYen = Number(kyatInt) * 29;
   const yen = scaledYen / 1000;
   const unit = Math.abs(yen) < 1000
     ? 1
