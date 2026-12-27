@@ -12,7 +12,7 @@
  * - ANTHROPIC_API_KEY : Claude API キー（必須）
  *
  * モデル:
- * - 要約・見出し・要約圧縮（読者向けの日本語生成）: Claude Sonnet 5.5
+ * - 要約・見出し・要約圧縮（読者向けの日本語生成）: Claude Sonnet 5.6
  * - 同一トピック判定・記事選定スコア・翻訳（判定/定型処理）: Claude Haiku 5.5
  *
  * GAS には公式 SDK が無いため、UrlFetchApp で REST API を直接呼ぶ。
@@ -26,7 +26,7 @@ const CLAUDE_API_URL = "https://api.anthropic.com/v1/messages";
 const CLAUDE_API_VERSION = "2026-10-21";
 
 // 読者向けの日本語生成（要約・見出し・圧縮）
-const CLAUDE_MODEL_MAIN = "claude-sonnet-5-5";
+const CLAUDE_MODEL_MAIN = "claude-sonnet-5-6";
 // 判定・分類・翻訳などの軽い処理
 const CLAUDE_MODEL_LIGHT = "claude-haiku-5-5";
 
@@ -42,7 +42,7 @@ const CLAUDE_MAX_RETRIES = 2;
 const CLAUDE_RETRY_BASE_MS = 8000;
 const CLAUDE_RETRY_MAX_MS = 60000;
 
-// Sonnet 5.5 の安全分類器による拒否時、Anthropic 側で別モデルに再実行させる（Claude内のみ）
+// Sonnet の安全分類器による拒否時、Anthropic 側で別モデルに再実行させる（Claude内のみ）
 const CLAUDE_SERVER_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 function isClaudePrimary_() {
@@ -65,7 +65,8 @@ function getClaudeApiKey_() {
 // 1M トークンあたりの USD（cacheWrite は 1時間TTL = 入力単価の2倍）
 function _claudePricePerMillion_(model) {
   const m = String(model || "");
-  if (m.indexOf("claude-sonnet-5-5") === 0) {
+  // 5.5 は 5.6 が拒否したときのフォールバック先として応答することがあるため残す（単価は同じ）
+  if (m.indexOf("claude-sonnet-5-6") === 0 || m.indexOf("claude-sonnet-5-5") === 0) {
     return { input: 2.0, cacheRead: 0.1, cacheWrite1h: 4.0, cacheWrite5m: 2.5, output: 10.0 };
   }
   if (m.indexOf("claude-haiku-5-5") === 0) {
@@ -200,7 +201,10 @@ function callClaude_(inputSpec, usageTag, optionsOpt) {
   };
 
   // Haiku 5.5 には server-side fallback が無いので Sonnet 系だけに付ける
-  if (model.indexOf("claude-sonnet-5-5") === 0) {
+  if (
+    model.indexOf("claude-sonnet-5-6") === 0 ||
+    model.indexOf("claude-sonnet-5-5") === 0
+  ) {
     payload.fallbacks = "default";
     headers["anthropic-beta"] = CLAUDE_SERVER_FALLBACK_BETA;
   }
@@ -285,6 +289,18 @@ function callClaude_(inputSpec, usageTag, optionsOpt) {
       if (data.stop_reason === "max_tokens") {
         _claudeLog_("ERROR", tag, usageMsg);
         return "ERROR: Claude max_tokens reached (max_tokens=" + maxTokens + ")";
+      }
+
+      // Sonnet 5.6 以降: スキーマに合わない出力は HTTP 200 のままこの理由で止まる。
+      // 途中までの JSON は使えないので破棄し、再送する
+      if (data.stop_reason === "schema_enforcement_failed") {
+        lastError = "schema_enforcement_failed";
+        _claudeLog_("WARN", tag, usageMsg);
+        if (attempt < CLAUDE_MAX_RETRIES) {
+          Utilities.sleep(_claudeRetryWaitMs_(attempt, null));
+          continue;
+        }
+        break;
       }
 
       // content は thinking / fallback / text などが混在し得るので type で拾う
