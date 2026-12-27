@@ -3084,7 +3084,7 @@ const GEMINI_SUMMARY_COMPRESS_PROP_DEV = "GEMINI_API_TEST_KEY_SUMMARY_COMPRESS";
 
 // 圧縮プロンプト専用：Gemini(専用キー) → 失敗ならOpenAIへフォールバック
 function compressSummaryWithFallback_(sheetName, promptText, usageTagOpt) {
-  // Claude 経路: Sonnet 5.5 でプレーンテキストを返させる（OpenAI へはフォールバックしない）
+  // Claude 経路: Sonnet 5.6 でプレーンテキストを返させる（OpenAI へはフォールバックしない）
   if (isClaudePrimary_()) {
     return callClaude_(promptText, usageTagOpt, {
       model: CLAUDE_MODEL_MAIN,
